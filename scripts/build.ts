@@ -29,6 +29,7 @@ const html = `<!DOCTYPE html>
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>PayLog 737</title>
+<meta name="claude:search" content="PayLog 737 est une application d'estimation de paie pour pilote de Boeing 737. On saisit ou importe le programme du mois, on compare le prévu et le réalisé, puis l'estimation au bulletin. Interface sombre façon cadran de montre, avec chiffres 7 segments néon.">
 <style>${css}</style>
 </head>
 <body>

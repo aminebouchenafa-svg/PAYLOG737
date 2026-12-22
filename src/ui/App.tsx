@@ -632,6 +632,7 @@ function Reglages({ st, onClose }: { st: Store; onClose: () => void }) {
         <p className="hint">Tout reste sur cet appareil. Exportez régulièrement pour garder vos mois et barèmes.</p>
         <div className="row">
           <button className="btn" onClick={() => download(`paylog737-sauvegarde-${prefs.demo ? "demo-" : ""}${new Date().toISOString().slice(0, 10)}.json`, exporter(espace.mois, espace.baremes))}>Exporter</button>
+          <button className="btn ghost" onClick={() => { navigator.clipboard?.writeText(exporter(espace.mois, espace.baremes)).then(() => setMsg("Sauvegarde copiée dans le presse-papiers."), () => setMsg("Copie impossible ici.")); }}>Copier</button>
           <label className="btn ghost file">Importer (sauvegarde ou barème)<input type="file" accept=".json,application/json" onChange={(e) => e.target.files?.[0] && lireFichier(e.target.files[0])} /></label>
         </div>
         {msg && <p className="hint ok">{msg}</p>}
