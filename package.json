@@ -1,0 +1,15 @@
+{
+  "name": "paylog737",
+  "version": "0.1.0",
+  "private": true,
+  "description": "PayLog 737 — du roster à la paie. PWA personnelle d'estimation de paie pilote B737.",
+  "type": "module",
+  "scripts": {
+    "build": "bun run scripts/build.ts",
+    "test": "bun test tests",
+    "start": "bun run scripts/build.ts && cd dist && python3 -m http.server 8737",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": { "react": "^19.2.0", "react-dom": "^19.2.0" },
+  "devDependencies": { "typescript": "^5.6.0" }
+}

@@ -1,0 +1,6 @@
+node_modules/
+dist/
+# Données réelles : jamais dans Git
+private/
+*.private.json
+paylog737-sauvegarde-*.json
