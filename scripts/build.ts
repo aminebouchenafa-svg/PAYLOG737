@@ -11,11 +11,12 @@ const out = await Bun.build({
 });
 if (!out.success) { console.error(out.logs); process.exit(1); }
 const js = await out.outputs[0].text();
+const css = readFileSync("src/ui/styles.css", "utf8");
 const outPdf = await Bun.build({ entrypoints: ["src/pdf-entry.ts"], minify: true, target: "browser", format: "esm" });
 if (!outPdf.success) { console.error(outPdf.logs); process.exit(1); }
 const pdfJs = await outPdf.outputs[0].text();
-const css = readFileSync("src/ui/styles.css", "utf8");
-const version = createHash("sha256").update(js + css).digest("hex").slice(0, 10);
+const version = createHash("sha256").update(js + css + pdfJs).digest("hex").slice(0, 10);
+
 
 const html = `<!DOCTYPE html>
 <html lang="fr">
