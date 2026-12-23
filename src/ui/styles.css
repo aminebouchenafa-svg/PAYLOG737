@@ -235,3 +235,4 @@ table.cmp tr.rap td { background: color-mix(in srgb, var(--amber) 8%, transparen
 @media (prefers-reduced-motion: no-preference) { .btn, .day, .act, .rub { transition: box-shadow .2s, border-color .2s; } }
 
 .hint.warn-t { color: var(--amber); }
+.aims-info { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--cyan) 50%, var(--line)); border-radius: 12px; background: color-mix(in srgb, var(--cyan) 7%, var(--panel)); margin: 8px 0; font-size: 15px; }

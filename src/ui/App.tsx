@@ -2,6 +2,7 @@ import React from "react";
 import type { Activity, Bareme, BulletinLigne, Estimation, MonthRecord, Role, Version } from "../engine/types";
 import { comparerBulletin, comparerEstimations, diffActivites, estimer, typeDe, blocDe } from "../engine/calc";
 import { CSV_MODELE, exporter, importer, parseCsv, type CsvLigne } from "../engine/io";
+import { parseAims, type ResultatAims } from "../engine/aims";
 import { addMonths, fmtCentiemes, fmtDuree, fmtDZD, joursDuMois, moisLibelle, parseDuree, parseDZD, parseHeuresCent, uid } from "../engine/units";
 import { baremeVide } from "../engine/defaults";
 import { Arc, SevenSeg } from "./SevenSeg";
@@ -174,7 +175,7 @@ function Programme({ ctx }: { ctx: Ctx }) {
           <button className={vue === "cal" ? "on" : ""} onClick={() => setVue("cal")}>Calendrier</button>
           <button className={vue === "liste" ? "on" : ""} onClick={() => setVue("liste")}>Liste</button>
         </div>
-        <button className="btn ghost" onClick={() => setCsv(true)}>Importer CSV</button>
+        <button className="btn ghost" onClick={() => setCsv(true)}>Importer AIMS / CSV</button>
         <button className="btn" onClick={() => setEdit(nouvelle(`${rec.key}-01`))}>+ Activité</button>
       </div>
       {version === "realise" && <p className="hint">Réalisé : modifiez seulement ce qui a changé. {modifs.length ? `${modifs.length} différence(s) avec le prévu.` : "Identique au prévu pour l'instant."}</p>}
@@ -234,7 +235,17 @@ function Programme({ ctx }: { ctx: Ctx }) {
       )}
 
       {edit && <ActiviteForm a={edit} b={b} existe={v.activites.some((x) => x.id === edit.id)} onSave={(a) => { save(a); setEdit(null); }} onDelete={() => { del(edit.id); setEdit(null); }} onClose={() => setEdit(null)} />}
-      {csv && <CsvImport b={b} moisKey={rec.key} onClose={() => setCsv(false)} onImport={(acts, remplacer) => { setV((x) => ({ ...x, activites: remplacer ? acts : [...x.activites, ...acts] })); setCsv(false); }} />}
+      {csv && <CsvImport b={b} moisKey={rec.key} onClose={() => setCsv(false)} onImport={(acts, remplacer, cible) => {
+        if (cible === rec.key) setV((x) => ({ ...x, activites: remplacer ? acts : [...x.activites, ...acts] }));
+        else {
+          ctx.st.majMois(cible, (m) => {
+            const maj = (v0: Version) => ({ ...v0, activites: remplacer ? acts : [...v0.activites, ...acts] });
+            return version === "realise" && m.realise ? { ...m, realise: maj(m.realise) } : { ...m, prevu: maj(m.prevu) };
+          });
+          ctx.st.setPrefs((p) => ({ ...p, mois: cible }));
+        }
+        setCsv(false);
+      }} />}
     </div>
   );
 }
@@ -338,28 +349,53 @@ function ActiviteForm({ a, b, existe, onSave, onDelete, onClose }: { a: Activity
   );
 }
 
-function CsvImport({ b, moisKey, onClose, onImport }: { b: Bareme | null; moisKey: string; onClose: () => void; onImport: (a: Activity[], remplacer: boolean) => void }) {
+async function lirePdf(f: File): Promise<ResultatAims> {
+  const url = new URL("pdf-aims.js", location.href).href;
+  const mod = (await import(/* @vite-ignore */ url)) as { fragments: (b: ArrayBuffer) => Promise<{ s: string; x: number; y: number; p: number }[]> };
+  return parseAims(await mod.fragments(await f.arrayBuffer()));
+}
+
+function CsvImport({ b, moisKey, onClose, onImport }: { b: Bareme | null; moisKey: string; onClose: () => void; onImport: (a: Activity[], remplacer: boolean, moisCible: string) => void }) {
   const [texte, setTexte] = React.useState("");
   const [remplacer, setRemplacer] = React.useState(false);
-  const res = React.useMemo(() => (texte.trim() ? parseCsv(texte, (b?.types ?? []).map((t) => t.code)) : null), [texte, b]);
+  const [aims, setAims] = React.useState<ResultatAims | null>(null);
+  const [chargement, setChargement] = React.useState(false);
+  const res = React.useMemo(() => {
+    if (aims) return { colonnes: [], lignes: aims.activites.map((a, i): CsvLigne => ({ n: i + 1, activite: a, erreurs: [], brut: "" })) };
+    return texte.trim() ? parseCsv(texte, (b?.types ?? []).map((t) => t.code)) : null;
+  }, [texte, b, aims]);
   const ok = res?.lignes.filter((l) => l.activite) ?? [];
-  const hors = ok.filter((l) => !l.activite!.date.startsWith(moisKey));
+  const cible = aims?.mois ?? moisKey;
+  const hors = ok.filter((l) => !l.activite!.date.startsWith(cible));
   const [msg, setMsg] = React.useState("");
   const lire = (f: File) => {
     setMsg("");
-    if (/\.pdf$/i.test(f.name) || f.type === "application/pdf") { setMsg(`« ${f.name} » est un PDF : l'import direct du roster AIMS en PDF n'est pas encore disponible. Utilisez un CSV, ou saisissez les activités.`); return; }
+    if (/\.pdf$/i.test(f.name) || f.type === "application/pdf") {
+      setChargement(true); setAims(null);
+      lirePdf(f).then((r) => { setAims(r); setRemplacer(true); setMsg(r.avertissements.join(" ")); }).catch((e) => setMsg(`Lecture du PDF impossible : ${e?.message ?? e}`)).finally(() => setChargement(false));
+      return;
+    }
+    setAims(null);
     if (/\.(xlsx?|numbers|docx?)$/i.test(f.name)) { setMsg(`« ${f.name} » : exportez-le d'abord en CSV (Numbers/Excel → Exporter → CSV).`); return; }
     f.text().then(setTexte);
   };
   return (
-    <Modal titre="Importer un programme (CSV)" onClose={onClose}>
-      <p className="hint">Colonnes reconnues : date ; type ; vol ; de ; a ; dep ; arr ; bloc ; tvt ; nuit ; role ; note. Séparateur « ; » ou « , ». Heures en UTC.</p>
+    <Modal titre="Importer un programme" onClose={onClose}>
+      <p className="hint"><b>PDF AIMS</b> (« Personal Crew Schedule Report ») ou <b>CSV</b>. Colonnes CSV reconnues : date ; type ; vol ; de ; a ; dep ; arr ; bloc ; tvt ; nuit ; role ; note. Séparateur « ; » ou « , ». Heures en UTC.</p>
       <div className="row">
         <label className="btn ghost file">Choisir un fichier<input type="file" onChange={(e) => { if (e.target.files?.[0]) lire(e.target.files[0]); e.target.value = ""; }} /></label>
         <button className="btn ghost" onClick={() => download("modele-programme.csv", CSV_MODELE, "text/csv")}>Modèle CSV</button>
       </div>
+      {chargement && <p className="hint">Lecture du PDF…</p>}
+      {aims && (
+        <div className="aims-info">
+          <b>Roster AIMS · {aims.periode ? `${aims.periode.debut.split("-").reverse().join("/")} → ${aims.periode.fin.split("-").reverse().join("/")}` : "période inconnue"}</b>
+          <span>{aims.activites.length} activités reconnues · import dans <b>{moisLibelle(cible)}</b></span>
+          {Object.keys(aims.totaux).length > 0 && <span className="mono small">{Object.entries(aims.totaux).map(([k, v]) => `${k} ${v}`).join(" · ")}</span>}
+        </div>
+      )}
       {msg && <p className="hint warn-t">{msg}</p>}
-      <textarea className="mono" rows={5} placeholder="…ou collez le contenu ici" value={texte} onChange={(e) => setTexte(e.target.value)} />
+      {!aims && <textarea className="mono" rows={5} placeholder="…ou collez un CSV ici" value={texte} onChange={(e) => setTexte(e.target.value)} />}
       {res && (
         <>
           <div className="preview">
@@ -369,7 +405,7 @@ function CsvImport({ b, moisKey, onClose, onImport }: { b: Bareme | null; moisKe
                 {res.lignes.map((l: CsvLigne) => (
                   <tr key={l.n} className={l.activite ? (l.erreurs.length ? "warn" : "") : "err"}>
                     <td>{l.n}</td><td>{l.activite?.date ?? "—"}</td><td>{l.activite?.type ?? ""}</td>
-                    <td>{l.activite?.de ? `${l.activite.de}→${l.activite.a ?? ""}` : ""}</td>
+                    <td>{l.activite?.de ? `${l.activite.vol ? l.activite.vol + " " : ""}${l.activite.de}→${l.activite.a ?? ""}` : l.activite?.note ?? ""}</td>
                     <td>{l.activite?.depUtc ?? ""}{l.activite?.arrUtc ? `–${l.activite.arrUtc}` : ""}</td>
                     <td>{l.activite?.role ?? ""}</td>
                     <td>{l.erreurs.length ? l.erreurs.join(" ; ") : "OK"}</td>
@@ -378,9 +414,9 @@ function CsvImport({ b, moisKey, onClose, onImport }: { b: Bareme | null; moisKe
               </tbody>
             </table>
           </div>
-          <p className="hint">{ok.length} ligne(s) importable(s), {res.lignes.length - ok.length} rejetée(s).{hors.length ? ` Attention : ${hors.length} hors de ${moisLibelle(moisKey)}.` : ""}</p>
+          <p className="hint">{ok.length} ligne(s) importable(s), {res.lignes.length - ok.length} rejetée(s).{hors.length ? ` Attention : ${hors.length} hors de ${moisLibelle(cible)}.` : ""}</p>
           <label className="check"><input type="checkbox" checked={remplacer} onChange={(e) => setRemplacer(e.target.checked)} /> Remplacer les activités existantes de cette version</label>
-          <div className="row-end"><button className="btn" disabled={!ok.length} onClick={() => onImport(ok.map((l) => l.activite!), remplacer)}>Valider l'import</button></div>
+          <div className="row-end"><button className="btn" disabled={!ok.length} onClick={() => onImport(ok.map((l) => l.activite!), remplacer, cible)}>Valider l'import</button></div>
         </>
       )}
     </Modal>

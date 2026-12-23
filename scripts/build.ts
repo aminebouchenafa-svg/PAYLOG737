@@ -11,6 +11,9 @@ const out = await Bun.build({
 });
 if (!out.success) { console.error(out.logs); process.exit(1); }
 const js = await out.outputs[0].text();
+const outPdf = await Bun.build({ entrypoints: ["src/pdf-entry.ts"], minify: true, target: "browser", format: "esm" });
+if (!outPdf.success) { console.error(outPdf.logs); process.exit(1); }
+const pdfJs = await outPdf.outputs[0].text();
 const css = readFileSync("src/ui/styles.css", "utf8");
 const version = createHash("sha256").update(js + css).digest("hex").slice(0, 10);
 
@@ -59,7 +62,7 @@ const manifest = {
 
 const sw = `// PayLog 737 — service worker : tout est mis en cache au premier chargement.
 const CACHE = "paylog737-${version}";
-const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
+const FILES = ["./", "./index.html", "./pdf-aims.js", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", (e) => {
@@ -76,8 +79,9 @@ for (const dir of ["dist", "docs"]) {
   mkdirSync(dir, { recursive: true });
   writeFileSync(`${dir}/index.html`, html);
   writeFileSync(`${dir}/sw.js`, sw);
+  writeFileSync(`${dir}/pdf-aims.js`, pdfJs);
   writeFileSync(`${dir}/manifest.webmanifest`, JSON.stringify(manifest, null, 2));
   for (const f of ["icon-192.png", "icon-512.png", "apple-touch-icon.png"]) copyFileSync(`public/${f}`, `${dir}/${f}`);
   writeFileSync(`${dir}/.nojekyll`, "");
 }
-console.log(`OK · version ${version} · index.html ${(html.length / 1024).toFixed(0)} Ko`);
+console.log(`OK · version ${version} · index.html ${(html.length / 1024).toFixed(0)} Ko · pdf-aims.js ${(pdfJs.length / 1024).toFixed(0)} Ko`);
