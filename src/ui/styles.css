@@ -233,3 +233,5 @@ table.cmp tr.rap td { background: color-mix(in srgb, var(--amber) 8%, transparen
   .m-name { font-size: 23px; }
 }
 @media (prefers-reduced-motion: no-preference) { .btn, .day, .act, .rub { transition: box-shadow .2s, border-color .2s; } }
+
+.hint.warn-t { color: var(--amber); }

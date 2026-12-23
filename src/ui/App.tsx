@@ -344,14 +344,21 @@ function CsvImport({ b, moisKey, onClose, onImport }: { b: Bareme | null; moisKe
   const res = React.useMemo(() => (texte.trim() ? parseCsv(texte, (b?.types ?? []).map((t) => t.code)) : null), [texte, b]);
   const ok = res?.lignes.filter((l) => l.activite) ?? [];
   const hors = ok.filter((l) => !l.activite!.date.startsWith(moisKey));
-  const lire = (f: File) => f.text().then(setTexte);
+  const [msg, setMsg] = React.useState("");
+  const lire = (f: File) => {
+    setMsg("");
+    if (/\.pdf$/i.test(f.name) || f.type === "application/pdf") { setMsg(`« ${f.name} » est un PDF : l'import direct du roster AIMS en PDF n'est pas encore disponible. Utilisez un CSV, ou saisissez les activités.`); return; }
+    if (/\.(xlsx?|numbers|docx?)$/i.test(f.name)) { setMsg(`« ${f.name} » : exportez-le d'abord en CSV (Numbers/Excel → Exporter → CSV).`); return; }
+    f.text().then(setTexte);
+  };
   return (
     <Modal titre="Importer un programme (CSV)" onClose={onClose}>
       <p className="hint">Colonnes reconnues : date ; type ; vol ; de ; a ; dep ; arr ; bloc ; tvt ; nuit ; role ; note. Séparateur « ; » ou « , ». Heures en UTC.</p>
       <div className="row">
-        <label className="btn ghost file">Choisir un fichier<input type="file" accept=".csv,text/csv,text/plain" onChange={(e) => e.target.files?.[0] && lire(e.target.files[0])} /></label>
+        <label className="btn ghost file">Choisir un fichier<input type="file" onChange={(e) => { if (e.target.files?.[0]) lire(e.target.files[0]); e.target.value = ""; }} /></label>
         <button className="btn ghost" onClick={() => download("modele-programme.csv", CSV_MODELE, "text/csv")}>Modèle CSV</button>
       </div>
+      {msg && <p className="hint warn-t">{msg}</p>}
       <textarea className="mono" rows={5} placeholder="…ou collez le contenu ici" value={texte} onChange={(e) => setTexte(e.target.value)} />
       {res && (
         <>
@@ -633,7 +640,7 @@ function Reglages({ st, onClose }: { st: Store; onClose: () => void }) {
         <div className="row">
           <button className="btn" onClick={() => download(`paylog737-sauvegarde-${prefs.demo ? "demo-" : ""}${new Date().toISOString().slice(0, 10)}.json`, exporter(espace.mois, espace.baremes))}>Exporter</button>
           <button className="btn ghost" onClick={() => { navigator.clipboard?.writeText(exporter(espace.mois, espace.baremes)).then(() => setMsg("Sauvegarde copiée dans le presse-papiers."), () => setMsg("Copie impossible ici.")); }}>Copier</button>
-          <label className="btn ghost file">Importer (sauvegarde ou barème)<input type="file" accept=".json,application/json" onChange={(e) => e.target.files?.[0] && lireFichier(e.target.files[0])} /></label>
+          <label className="btn ghost file">Importer (sauvegarde ou barème)<input type="file" onChange={(e) => { if (e.target.files?.[0]) lireFichier(e.target.files[0]); e.target.value = ""; }} /></label>
         </div>
         {msg && <p className="hint ok">{msg}</p>}
       </section>
